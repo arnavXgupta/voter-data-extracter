@@ -1,0 +1,21 @@
+[project]
+name = "voter-roll"
+version = "0.1.0"
+description = "Reads scanned Punjabi electoral-roll PDFs into structured, checked, bilingual records"
+requires-python = ">=3.11"
+dependencies = [
+    "freetype-py>=2.5", "numpy>=2", "opencv-python-headless>=5", "openpyxl>=3.1",
+    "pillow>=12", "pymupdf>=2.3", "tesserocr>=2.13", "uharfbuzz>=0.57",
+]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.160", "uvicorn>=0.50", "python-multipart>=0.0.30"]
+dev = ["httpx>=0.28"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["voter_roll"]
+package-data = { voter_roll = ["index.html", "data/*", "data/tessdata/*/*"] }

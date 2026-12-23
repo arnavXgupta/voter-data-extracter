@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voter roll to CSV</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3 1h10v14H3z' fill='%231b44c8'/></svg>">
+<style>
+  :root {
+    --desk: #e9edea; --sheet: #fff; --ink: #14201a; --soft: #505d56; --rule: #c3ccc6;
+    --stamp: #1b44c8; --stamp-dark: #12318f; --check: #844700; --bad: #a3221b;
+    --head: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Nirmala UI", sans-serif;
+    --body: "Nirmala UI", "Noto Sans Gurmukhi", "Gurmukhi MN", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  body { background: var(--desk); color: var(--ink); font: 1rem/1.5 var(--body); }
+  main { max-width: 47rem; margin: 0 auto; padding: clamp(2rem, 7vh, 4.5rem) 1.25rem 4rem; }
+  h1 { font: 600 clamp(2.2rem, 7vw, 3.4rem)/1 var(--head); letter-spacing: -.02em; }
+  h2 { font: 600 1.15rem/1.35 var(--head); overflow-wrap: anywhere; }
+  .lead { margin: .8rem 0 1.75rem; max-width: 34rem; color: var(--soft); }
+
+  .drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; min-height: 9.5rem;
+          padding: 1.75rem; background: var(--sheet); border: 2px solid var(--ink); cursor: pointer; transition: box-shadow .18s, transform .18s; }
+  .drop strong { display: block; font: 600 1.5rem/1.2 var(--head); }
+  .drop small { font-size: .95rem; color: var(--soft); }
+  .drop:hover, .over .drop { box-shadow: 6px 6px 0 var(--stamp); transform: translate(-3px, -3px); }
+  .over .drop { border-style: dashed; }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .btn { display: inline-block; padding: .55rem 1rem; border: 2px solid var(--stamp); background: var(--stamp); color: #fff;
+         font: 600 1rem/1.3 var(--head); cursor: pointer; transition: background .15s; }
+  .btn:hover, .drop:hover .btn { background: var(--stamp-dark); border-color: var(--stamp-dark); }
+  .quiet { padding: .2rem 0; border: 0; background: none; color: var(--soft); font: inherit; font-size: .95rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .quiet:hover { color: var(--bad); }
+  :focus-visible, .drop:focus-within { outline: 3px solid var(--stamp); outline-offset: 3px; }
+
+  #alert { margin-top: 1.25rem; padding: .7rem 1rem; border-left: 5px solid var(--bad); background: var(--sheet); }
+  #list { list-style: none; padding: 0; margin-top: 2.5rem; }
+  #list > li { padding: 1.4rem 0 1.6rem; border-top: 2px solid var(--ink); animation: in .3s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } }
+  .top { display: flex; justify-content: space-between; gap: 1.5rem; align-items: baseline; }
+  .note { color: var(--soft); }
+  .error { color: var(--bad); }
+  .pages { display: flex; flex-wrap: wrap; gap: 5px; margin: .9rem 0 .5rem; }
+  .pages i { width: 14px; height: 19px; border: 1.5px solid var(--soft); background: var(--sheet); transition: background .3s, border-color .3s; }
+  .pages i.read { background: var(--stamp); border-color: var(--stamp); }
+  dl { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: .9rem 0 1rem; }
+  dt { font-size: .875rem; color: var(--soft); }
+  dd { font: 600 1.35rem/1.2 var(--head); font-variant-numeric: tabular-nums; }
+  .files { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
+  .warn { color: var(--check); }
+  .warn ul { padding-left: 1.2rem; }
+  details { margin-top: .4rem; }
+  summary { cursor: pointer; color: var(--check); width: fit-content; }
+  .scroll { max-height: 20rem; overflow: auto; margin-top: .6rem; background: var(--sheet); border: 1px solid var(--rule); }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { padding: .35rem .75rem; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--sheet); }
+  .kept { padding-top: 1rem; border-top: 2px solid var(--ink); font-size: .95rem; color: var(--soft); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Voter roll to CSV</h1>
+  <p class="lead">Add scanned Punjabi electoral rolls. Each one becomes three files: Punjabi, English, and both side by side.</p>
+
+  <label class="drop">
+    <span><strong>Drop PDFs here</strong><small>A roll of about 1,000 voters takes a minute or two.</small></span>
+    <input type="file" id="pick" accept="application/pdf,.pdf" multiple>
+    <span class="btn">Choose PDFs</span>
+  </label>
+  <p id="alert" role="alert" hidden></p>
+
+  <ul id="list"></ul>
+  <p class="kept" id="kept" hidden>Results are kept only in this browser, until you remove them. They contain voters' personal details, so remove them on a shared computer.</p>
+  <p class="sr" role="status" id="say"></p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id)
+const active = item => item.status === "waiting" || item.status === "reading"
+const FIELDS = { voter_id: "voter ID", name: "name", relative: "father/husband name", relation: "relation", address: "address", age: "age", gender: "gender", deleted: "deleted mark" }
+
+/* ---- what survives a refresh: "items" is the list on screen, "files" the CSVs. All tabs share it. ---- */
+const db = new Promise((ok, no) => {
+  const r = indexedDB.open("voter-roll", 1)
+  r.onupgradeneeded = () => { r.result.createObjectStore("items", { keyPath: "id" }); r.result.createObjectStore("files") }
+  r.onsuccess = () => ok(r.result)
+  r.onerror = () => no(r.error)
+})
+async function tx(mode, work) {
+  const t = (await db).transaction(["items", "files"], mode)
+  const req = work(t.objectStore("items"), t.objectStore("files"))
+  return new Promise((ok, no) => { t.oncomplete = () => ok(req?.result); t.onerror = t.onabort = () => no(t.error) })
+}
+// changes an item only while it is still open: it may have been removed here, or finished by another tab
+const update = (id, change, files) => tx("readwrite", (items, store) => {
+  items.get(id).onsuccess = e => {
+    const item = e.target.result
+    if (!item || !active(item)) return
+    items.put({ ...item, ...change })
+    if (files) store.put(files, id)
+  }
+})
+
+/* ---- server ---- */
+async function send(file) {
+  const row = { id: "up" + Math.random(), file: file.name, status: "uploading", added: Date.now() }
+  uploads.push(row)
+  draw()
+  try {
+    const body = new FormData()
+    body.append("file", file)
+    const res = await fetch("jobs", { method: "POST", body })
+    const answer = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(typeof answer.detail === "string" ? answer.detail : "the server did not accept this file")
+    await tx("readwrite", items => items.put({ id: answer.id, file: answer.file, status: answer.status, progress: null, added: row.added }))
+    uploads.splice(uploads.indexOf(row), 1)
+  } catch (e) {
+    row.status = "failed"
+    row.error = e instanceof TypeError ? "could not reach the server; try again" : e.message
+  }
+  draw()
+}
+
+async function poll(item) {
+  const res = await fetch("jobs/" + item.id)
+  if (res.status === 404) return update(item.id, { status: "failed", error: "the server no longer has this PDF; please add it again" })
+  if (!res.ok) throw new TypeError("server error")
+  const { status, progress, error, result } = await res.json()
+  if (status !== "done") return update(item.id, { status, progress, error })
+  const { files, ...facts } = result
+  await update(item.id, { status, ...facts }, files)
+  fetch("jobs/" + item.id, { method: "DELETE" }).catch(() => {})  // saved here, so the server can forget it
+}
+
+async function remove(item) {
+  const i = uploads.indexOf(item)
+  if (i >= 0) uploads.splice(i, 1)
+  else {
+    await tx("readwrite", (items, files) => { items.delete(item.id); files.delete(item.id) })
+    if (active(item)) fetch("jobs/" + item.id, { method: "DELETE" }).catch(() => {})
+  }
+  await draw()
+  $("pick").focus()
+}
+
+async function save(id, lang) {
+  const { name, text } = (await tx("readonly", (_, files) => files.get(id)))[lang]
+  const a = document.createElement("a")
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }))
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
+
+/* ---- page ---- */
+const uploads = []        // being sent, or refused: these do not survive a refresh
+const shown = new Map()   // id -> { state, el }
+
+function el(tag, props = {}, ...children) {  // text only ever goes in as text, never as HTML
+  const e = Object.assign(document.createElement(tag), props)
+  e.append(...children.filter(c => c != null))
+  return e
+}
+
+function body(item) {
+  if (item.status === "uploading") return [el("p", { className: "note" }, "Uploading. Keep this page open.")]
+  if (item.status === "waiting") return [el("p", { className: "note" }, "Waiting for its turn")]
+  if (item.status === "failed") return [el("p", { className: "error" }, "Not converted: " + item.error)]
+  if (item.status === "reading") {
+    const bar = el("div", { className: "pages" })
+    bar.setAttribute("role", "progressbar")
+    bar.setAttribute("aria-label", "Pages read")
+    return [bar, el("p", { className: "note" })]
+  }
+  const { header: h, counts: c, problems, check } = item
+  const fact = (name, value) => el("div", {}, el("dt", {}, name), el("dd", {}, String(value)))
+  const file = (lang, label) => el("button", { className: "btn", onclick: () => save(item.id, lang).catch(broken) }, label)
+  return [
+    el("p", {}, `${h.address.pa}`, el("br"), h.address.en),
+    el("dl", {}, fact("Booth", h.booth), fact("Ward", h.ward), fact("Voters", c.total), fact("Male", c.male), fact("Female", c.female),
+      c.third_gender ? fact("Third gender", c.third_gender) : null, fact("Deleted", c.deleted)),
+    el("div", { className: "files" }, file("pa", "Punjabi CSV"), file("en", "English CSV"), file("both", "Side by side CSV")),
+    problems.length
+      ? el("div", { className: "warn" }, "Check these before using the files:", el("ul", {}, ...problems.map(p => el("li", {}, p.message))))
+      : el("p", { className: "note" }, "The totals match the PDF's cover page."),
+    check.length ? el("details", {},
+      el("summary", {}, check.length === 1 ? "1 card is hard to read and worth checking" : `${check.length} cards are hard to read and worth checking`),
+      el("div", { className: "scroll", tabIndex: 0 }, el("table", {},
+        el("thead", {}, el("tr", {}, ...["S.No.", "PDF page", "Voter ID", "Check"].map(t => el("th", {}, t)))),
+        el("tbody", {}, ...check.map(v => el("tr", {}, ...[v.serial, v.page, v.voter_id,
+          Object.values(v.review).includes("stamped") ? "stamped over: check the whole card" : Object.keys(v.review).map(f => FIELDS[f]).join(", ")].map(t => el("td", {}, String(t))))))))) : null,
+  ]
+}
+
+function progress(li, [done, total] = [0, 0]) {
+  const bar = li.querySelector(".pages")
+  while (bar.children.length < total) bar.append(el("i"))
+  ;[...bar.children].forEach((page, i) => page.classList.toggle("read", i < done))
+  bar.setAttribute("aria-valuemax", total)
+  bar.setAttribute("aria-valuenow", done)
+  li.querySelector(".note").textContent = total ? `Read ${done} of ${total} pages` : "Opening the PDF"
+}
+
+async function draw() {
+  const items = [...uploads, ...await tx("readonly", s => s.getAll())].sort((a, b) => b.added - a.added)
+  for (const [id, { el }] of shown) if (!items.some(i => i.id === id)) { el.remove(); shown.delete(id) }
+  items.forEach((item, at) => {
+    let old = shown.get(item.id)
+    if (old?.state !== item.status) {  // rebuilt only when the state changes, so focus and open lists stay put
+      const li = el("li", {}, el("div", { className: "top" }, el("h2", {}, item.file),
+        item.status === "uploading" ? null : el("button", { className: "quiet", ariaLabel: `${active(item) ? "Cancel" : "Remove"} ${item.file}`, onclick: () => remove(item).catch(broken) }, active(item) ? "Cancel" : "Remove")), ...body(item))
+      if (old) { old.el.replaceWith(li); if (item.status === "done" || item.status === "failed") $("say").textContent = `${item.file}: ${item.status === "done" ? "ready to download" : "not converted"}` }
+      shown.set(item.id, old = { state: item.status, el: li })
+    }
+    if (item.status === "reading") progress(old.el, item.progress ?? undefined)
+    if ($("list").children[at] !== old.el) $("list").insertBefore(old.el, $("list").children[at] ?? null)
+  })
+  $("kept").hidden = !items.some(i => i.status === "done")
+  return items
+}
+
+function warn(text) { $("alert").textContent = text; $("alert").hidden = !text }
+function broken(e) { console.error(e); warn("This browser could not save or read the results. Free some disk space or leave private browsing, then reload.") }
+
+async function tick() {
+  try {
+    const open = (await draw()).filter(active)
+    const answers = await Promise.allSettled(open.map(poll))
+    const failed = answers.find(a => a.status === "rejected")?.reason
+    if (failed && !(failed instanceof TypeError)) throw failed
+    warn(failed ? "Can't reach the server. Trying again." : "")
+    if (open.length) await draw()
+  } catch (e) { broken(e) }
+  setTimeout(tick, 1500)
+}
+
+async function add(files) { for (const f of files) await send(f).catch(broken) }
+$("pick").onchange = e => { add([...e.target.files]); e.target.value = "" }
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("over") })
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("over") })
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("over"); add([...e.dataTransfer.files]) })
+addEventListener("beforeunload", e => { if (uploads.some(u => u.status === "uploading")) e.preventDefault() })
+tick()
+</script>
+</body>
+</html>
