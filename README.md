@@ -21,6 +21,16 @@ Open http://127.0.0.1:8000 for the page (`voter_roll/index.html`, one file, no b
 - There is no login: anyone who can reach the address can convert PDFs. Use HTTPS in front.
 - Nirmala UI is needed to read the cards. It comes with Windows and is not bundled; elsewhere set `VOTER_ROLL_FONT` to a licensed copy.
 
+To set it up on another Windows PC:
+
+```
+git clone https://github.com/arnavXgupta/voter-data-extracter.git
+cd voter-data-extracter
+uv venv
+uv pip install -e ".[api]"
+.venv\Scripts\uvicorn voter_roll.api:app --port 8000
+```
+
 ## Without a server
 
     .venv\Scripts\python -m voter_roll <folder> -o output
