@@ -1,6 +1,6 @@
 # voter_roll
 
-Scanned Punjabi electoral-roll PDF in, checked voter records out: Punjabi, English, and both side by side.
+Punjabi electoral-roll PDF in (scanned or digital), checked voter records out: Punjabi, English, and both side by side.
 
 ## Run it (PowerShell)
 

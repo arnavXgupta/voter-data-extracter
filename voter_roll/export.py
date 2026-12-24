@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.drawing.image import Image
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-from . import pipeline, reader
+from . import pipeline
 
 SHEETS = {"pa": "Punjabi", "en": "English", "both": "Side by side"}
 TOP = {"pa": ["ਬੂਥ ਨੰਬਰ", "ਵਾਰਡ ਨੰਬਰ", "ਪਤਾ"], "en": ["Booth Number", "Ward Number", "Address"]}
@@ -74,7 +74,7 @@ def to_excel(result, pdf):
     with pymupdf.open(str(pdf)) as d:
         for v in (v for v in result["voters"] if v["review"]):
             if page != v["page"]:
-                page, g = v["page"], reader.page_img(d, v["page"] - 1)
+                page, g = v["page"], pipeline.page_img(d, v["page"] - 1)
             pic = Image(io.BytesIO(pipeline._png(g, v)))
             pic.width, pic.height = 500, 140
             read = [f"{f} ({why}): {v[f]['pa'] if isinstance(v[f], dict) else v[f]}" for f, why in v["review"].items()]

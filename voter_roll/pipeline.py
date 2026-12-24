@@ -3,7 +3,7 @@ import ctypes, os, re, sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed, wait
 from pathlib import Path
-from . import english as E, reader  # reader first: it limits numpy's threads
+from . import english as E, digital, reader  # reader first: it limits numpy's threads
 import cv2, pymupdf
 
 MAX_PAGES = 200  # uploads are untrusted; real rolls have about 40
@@ -26,7 +26,7 @@ def _full_speed():
 
 def make_pool(workers=None):
     """One pool per service process, shared by all jobs; each worker needs about 250 MB."""
-    return ProcessPoolExecutor(workers or min(10, max(1, (os.cpu_count() or 2) - 4)), initializer=_full_speed)
+    return ProcessPoolExecutor(workers or min(10, max(1, (os.cpu_count() or 2) - 2)), initializer=_full_speed)
 
 
 def extract(pdf, pool, on_progress=lambda done, total: None):
@@ -41,6 +41,9 @@ def extract(pdf, pool, on_progress=lambda done, total: None):
         raise reader.UnsupportedPDF("the file is damaged or not a PDF") from None
     if not 3 <= n <= MAX_PAGES:
         raise reader.UnsupportedPDF(f"the PDF has {n} pages, not an electoral roll")
+    if raw := pool.submit(digital.read, pdf).result():  # None: a scan
+        on_progress(n - 1, n - 1)
+        return {"file": Path(pdf).name, **raw}
     cover = pool.submit(reader.read_cover, pdf).result()  # a wrong file fails here, before any heavy work
     pages = [pool.submit(reader.read_page, (pdf, i)) for i in range(1, n)]
     try:
@@ -141,10 +144,14 @@ def build(raw, corrections=()):
             "guessed_names": [{"pa": w, "en": E.word(w), "count": n} for w, n in words.most_common()]}
 
 
+def page_img(d, i):
+    return reader.page_img(d, i) if d[i].get_images() else digital.page_img(d[i])
+
+
 def card_image(pdf, voter):
     """PNG of one printed card."""
     with pymupdf.open(str(pdf)) as d:
-        return _png(reader.page_img(d, voter["page"] - 1), voter)
+        return _png(page_img(d, voter["page"] - 1), voter)
 
 
 def _png(page, voter):

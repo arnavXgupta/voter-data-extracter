@@ -4,6 +4,7 @@ python tests/test_voter_roll.py FULL     also reads a whole verified roll (about
 booth1.json holds the hand-verified values of the sample roll. It is real voter data: keep it out of public repos and deployments.
 """
 import json, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import cv2, numpy as np, pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -27,6 +28,47 @@ def test_matching():
         a = G.shrink(G.draw(right, width=300, dy=G.RISE if right[0] == "Z" else 0)[0])
         got = G.Line(cv2.GaussianBlur(a, (0, 0), .5), np.full_like(a, 255), G.ORG * G.Z).solve([wrong])
         assert got[0] == right and got[1] > .5, (right, got)
+
+
+def test_blank_line():
+    """The ink of a line can end before its value should even start (blank or faded print)."""
+    a = np.full((G.RH, 300), 255, np.float32)
+    ln = G.Line(a, a, 150 * G.Z, end=20)
+    assert ln.solve([""])[0] == "" and ln.stray("") == 0 and ln.solve(["ਰਾਮ"])[2] > 90
+
+
+def test_digital():
+    """A made-up digital roll: exact text, signs stored twice, a vowel in two parts, an address on two lines, a blank address, a stamped card."""
+    with pymupdf.open() as doc, tempfile.TemporaryDirectory() as d:
+        for _ in range(3):
+            doc.new_page(width=595.28, height=841.89)
+        pages = list(doc)
+        put = lambda page, x, y, text: page.insert_text((x, y), text, fontsize=8, fontname="nir", fontfile=G.NIRMALA)
+        for x, y, t in ((504, 82, "ਭਾਗ ਨੰਬਰ : 7"), (15, 268, "ਭਾਗ ਵਿੱੱਚ ਸੈਕਸ਼ਨਾਂ ਦੇ ਨੰ. ਅਤੇ ਨਾਮ"), (15, 288, "1-ਰਾਮ ਨਗਰ, ਗਲੀ ਨੰ. 3,"), (15, 300, "18, 22"),
+                        (15, 312, "2-ਸ਼ਾਮ ਨਗਰ"), (253, 305, "ਵਾਰਡ"), (408, 305, ": "), (413, 305, "ਵਾਰਡ ਨੰ: 12"), (15, 438, "3. ਪੋਲਿੰੰਗ ਸਟੇਸ਼ਨ ਦੇ ਵੇਰਵੇ")):
+            put(pages[0], x, y, t)
+        for x, t in zip((42, 101, 187, 298, 416, 521), "5 7 1 1 0 2".split()):
+            put(pages[0], x, 619, t)
+        cards = (("ABC1234567", "ਨਾਮ : ਰਾਮ ਸਿੰੰਘ", "ਪਿਤਾ ਦਾ ਨਾਮ: ਸ਼ਾਮ ਸਿੰੰਘ", "ਮਕਾਨ ਨੰ. : ਗਲੀ ਨੰ. 3", "9/3", "ਉਮਰ : 40 ਲਿੰੰਗ : ਪੁਰਸ਼"),
+                 ("ABC1234568", "ਨਾਮ : ਅਾਸ਼ਾ", "ਪਤੀ ਦਾ ਨਾਮ: ਰਾਮ", "ਮਕਾਨ ਨੰ. : ", "ਉਮਰ : 38 ਲਿੰੰਗ : ਇਸਤਰੀ"),
+                 ("AB/01/002/0003456", "ਨਾਮ : ਮੋਹਨ", "ਹੋਰ: ਰਾਮ", "ਮਕਾਨ ਨੰ. : Z-10/4", "ਉਮਰ : 70 ਲਿੰੰਗ : ਪੁਰਸ਼"))
+        for c, (epic, *lines) in enumerate(cards):
+            put(pages[1], 68 + 190 * c, 39, str(5 + c))
+            put(pages[1], 120 + 190 * c, 39, epic)
+            put(pages[1], 157 + 190 * c, 66, "ਫੋਟੋ ਉਪਲਬਧ")
+            for n, t in enumerate(lines):
+                put(pages[1], 18.8 + 190 * c, 52.5 + 9 * n, t)
+        pages[1].insert_text((480, 100), "DELETED", rotate=90)
+        doc.save(pdf := Path(d, "x-PAN-7-WI.pdf"))
+        r = V.build(V.extract(pdf, ThreadPoolExecutor(1)))
+        assert V.to_excel(r, pdf)[:2] == b"PK"
+    assert r["header"]["booth"] == "7" and r["header"]["ward"] == "12" and r["header"]["address"]["pa"] == "1-ਰਾਮ ਨਗਰ, ਗਲੀ ਨੰ. 3, 18, 22; 2-ਸ਼ਾਮ ਨਗਰ", r["header"]
+    got = [(v["serial"], v["voter_id"], v["name"]["pa"], v["relation"]["en"], v["relative"]["pa"], v["address"]["pa"], v["age"], v["gender"]["en"], v["deleted"])
+           for v in r["voters"]]
+    assert got == [(5, "ABC1234567", "ਰਾਮ ਸਿੰਘ", "Father", "ਸ਼ਾਮ ਸਿੰਘ", "ਗਲੀ ਨੰ. 3 9/3", 40, "Male", False),
+                   (6, "ABC1234568", "ਆਸ਼ਾ", "Husband", "ਰਾਮ", "", 38, "Female", False),
+                   (7, "AB/01/002/0003456", "ਮੋਹਨ", "Other", "ਰਾਮ", "Z-10/4", 70, "Male", True)], got
+    assert r["problems"] == [] and [v["serial"] for v in r["voters"] if v["review"]] == [7], (r["problems"], r["voters"])
 
 
 def test_build():
@@ -58,7 +100,7 @@ def test_bad_uploads(pool):
                 doc.new_page().insert_text((50, 50), "hello")
             doc.save(text)
         assert "damaged" in raises(V.UnsupportedPDF, V.extract, junk, pool)
-        assert "not a scanned image" in raises(V.UnsupportedPDF, V.extract, text, pool)
+        assert "not the expected form" in raises(V.UnsupportedPDF, V.extract, text, pool)
 
 
 def test_full_roll(pool):
@@ -79,6 +121,8 @@ def test_full_roll(pool):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     test_matching()
+    test_blank_line()
+    test_digital()
     test_build()
     with V.make_pool() as pool:
         test_bad_uploads(pool)

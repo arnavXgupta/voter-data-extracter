@@ -202,7 +202,7 @@ class Line:
 
     def __init__(self, scan, others, pen, dx=0, dy=0, latin=False, scale=1.0, end=None):
         c0 = max(0, int(pen * scale / Z) - 5)
-        end = min(scan.shape[1], (end or scan.shape[1]) + 16)
+        end = min(scan.shape[1], max(end or scan.shape[1], c0) + 16)  # ink may end before the value starts: blank line
         self.scan, self.others = scan[:, c0:end], others[:, c0:end]
         self.pen, self.dy, self.latin, self.scale = round(pen + dx - c0 * Z / scale), dy, latin, scale
         self.width = int(np.ceil((end - c0) / scale)) + 1
